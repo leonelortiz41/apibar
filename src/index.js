@@ -275,8 +275,7 @@ const verificarCorteAutomaticoWeb = async () => {
     await queryAsync(
       "UPDATE configuracion_web SET tienda_abierta = 0 WHERE id = 1"
     );
-    await rotarTokensMesa();
-    console.log("[Auto-Cierre] Tienda web deshabilitada y tokens de mesa rotados a las 00:30.");
+    console.log("[Auto-Cierre] Tienda web deshabilitada a las 00:30 (tokens de mesa conservados).");
   }
 };
 
@@ -387,8 +386,7 @@ app.put("/configuracion-web", async (req, res) => {
       envioActivo = true,
       retiroActivo = true,
       mensajeCierre = "Estamos cerrados por el momento. Volvé a intentar más tarde.",
-      idsPausadosWeb = [],
-      rotarTokens = false
+      idsPausadosWeb = []
     } = req.body || {};
 
     const pausadosLimpios = Array.isArray(idsPausadosWeb) ? idsPausadosWeb : [];
@@ -411,10 +409,6 @@ app.put("/configuracion-web", async (req, res) => {
         JSON.stringify(pausadosLimpios)
       ]
     );
-
-    if (rotarTokens) {
-      await rotarTokensMesa();
-    }
 
     res.json({
       ok: true,
