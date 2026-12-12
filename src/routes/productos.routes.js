@@ -8,6 +8,7 @@ import {
 const router = Router();
 
 const CATEGORIAS_PERMITIDAS = new Set([
+  "menus",
   "milanesas",
   "hamburguesas",
   "lomitos",
@@ -17,6 +18,16 @@ const CATEGORIAS_PERMITIDAS = new Set([
   "platos",
   "bebidas"
 ]);
+
+const TURNOS_PERMITIDOS = new Set(["AMBOS", "MEDIODIA", "NOCHE"]);
+
+const turnoDefaultPorCategoria = (categoria) =>
+  String(categoria || "").trim().toLowerCase() === "menus" ? "MEDIODIA" : "AMBOS";
+
+const normalizarTurno = (turno, fallback = "AMBOS") => {
+  const limpio = String(turno ?? "").trim().toUpperCase();
+  return TURNOS_PERMITIDOS.has(limpio) ? limpio : fallback;
+};
 
 router.get("/:product", async (req, res) => {
   const { product } = req.params;
@@ -37,7 +48,7 @@ router.post("/:product", async (req, res) => {
   if (!CATEGORIAS_PERMITIDAS.has(product)) {
     return res.status(404).json({ message: "Categoría no válida" });
   }
-  const { nombre, precio, descripcion, imagenBase64, imagen } = req.body || {};
+  const { nombre, precio, descripcion, turno, imagenBase64, imagen } = req.body || {};
   const nombreLimpio = String(nombre || "").trim();
   if (!nombreLimpio || precio === undefined) {
     return res.status(400).send("Faltan datos");
@@ -46,11 +57,12 @@ router.post("/:product", async (req, res) => {
     descripcion !== undefined && String(descripcion).trim() !== ""
       ? String(descripcion).trim()
       : null;
+  const turnoLimpio = normalizarTurno(turno, turnoDefaultPorCategoria(product));
 
   try {
     const result = await queryAsync(
-      `INSERT INTO ${product} (nombre, precio, descripcion, imagen) VALUES (?, ?, ?, NULL)`,
-      [nombreLimpio, precio, descripcionLimpia]
+      `INSERT INTO ${product} (nombre, precio, descripcion, turno, imagen) VALUES (?, ?, ?, ?, NULL)`,
+      [nombreLimpio, precio, descripcionLimpia, turnoLimpio]
     );
     const nuevoId = result.insertId;
 
@@ -77,6 +89,7 @@ router.post("/:product", async (req, res) => {
       nombre: nombreLimpio,
       precio,
       descripcion: descripcionLimpia,
+      turno: turnoLimpio,
       imagen: rutaImagenFinal
     });
   } catch (err) {
@@ -93,7 +106,7 @@ router.put("/:product/:id", async (req, res) => {
 
   try {
     const rows = await queryAsync(
-      `SELECT id, nombre, precio, descripcion, imagen FROM ${product} WHERE id = ? LIMIT 1`,
+      `SELECT id, nombre, precio, descripcion, turno, imagen FROM ${product} WHERE id = ? LIMIT 1`,
       [id]
     );
     if (!rows.length) {
@@ -110,6 +123,11 @@ router.put("/:product/:id", async (req, res) => {
       body.descripcion !== undefined
         ? (String(body.descripcion).trim() || null)
         : actual.descripcion;
+    const turnoFallback = turnoDefaultPorCategoria(product);
+    const nuevoTurno =
+      body.turno !== undefined
+        ? normalizarTurno(body.turno, normalizarTurno(actual.turno, turnoFallback))
+        : normalizarTurno(actual.turno, turnoFallback);
 
     let nuevaImagen = actual.imagen;
     const entradaImagen = body.imagenBase64 ?? body.imagen;
@@ -131,8 +149,8 @@ router.put("/:product/:id", async (req, res) => {
     }
 
     await queryAsync(
-      `UPDATE ${product} SET nombre = ?, precio = ?, descripcion = ?, imagen = ? WHERE id = ?`,
-      [nuevoNombre, nuevoPrecio, nuevaDescripcion, nuevaImagen, id]
+      `UPDATE ${product} SET nombre = ?, precio = ?, descripcion = ?, turno = ?, imagen = ? WHERE id = ?`,
+      [nuevoNombre, nuevoPrecio, nuevaDescripcion, nuevoTurno, nuevaImagen, id]
     );
 
     res.json({
@@ -141,6 +159,7 @@ router.put("/:product/:id", async (req, res) => {
       nombre: nuevoNombre,
       precio: nuevoPrecio,
       descripcion: nuevaDescripcion,
+      turno: nuevoTurno,
       imagen: nuevaImagen
     });
   } catch (err) {

@@ -10,6 +10,13 @@ import { parseIdsPausados } from "../helpers/validaciones.js";
 
 const router = Router();
 
+const TURNOS_ACTIVOS_VALIDOS = new Set(["MEDIODIA", "NOCHE"]);
+
+const normalizarTurnoActivo = (turno, fallback = "NOCHE") => {
+  const limpio = String(turno ?? "").trim().toUpperCase();
+  return TURNOS_ACTIVOS_VALIDOS.has(limpio) ? limpio : fallback;
+};
+
 // --- ENVÍO DE REPORTE ---
 router.post("/enviar-reporte", async (req, res) => {
   const { pdfBase64, fecha } = req.body;
@@ -83,6 +90,7 @@ router.get("/configuracion-web", async (req, res) => {
     if (!rows.length) {
       return res.json({
         tiendaAbierta: false,
+        turno: "NOCHE",
         envioActivo: true,
         retiroActivo: true,
         mensajeCierre: "Estamos cerrados por el momento. Volvé a intentar más tarde.",
@@ -92,6 +100,7 @@ router.get("/configuracion-web", async (req, res) => {
     const row = rows[0];
     res.json({
       tiendaAbierta: Boolean(row.tienda_abierta),
+      turno: normalizarTurnoActivo(row.turno, "NOCHE"),
       envioActivo: Boolean(row.envio_activo),
       retiroActivo: Boolean(row.retiro_activo),
       mensajeCierre: row.mensaje_cierre || "",
@@ -107,26 +116,30 @@ router.put("/configuracion-web", async (req, res) => {
   try {
     const {
       tiendaAbierta = false,
+      turno = "NOCHE",
       envioActivo = true,
       retiroActivo = true,
       mensajeCierre = "Estamos cerrados por el momento. Volvé a intentar más tarde.",
       idsPausadosWeb = []
     } = req.body || {};
 
+    const turnoLimpio = normalizarTurnoActivo(turno, "NOCHE");
     const pausadosLimpios = Array.isArray(idsPausadosWeb) ? idsPausadosWeb : [];
 
     await queryAsync(
       `INSERT INTO configuracion_web
-        (id, tienda_abierta, envio_activo, retiro_activo, mensaje_cierre, ids_pausados_web)
-       VALUES (1, ?, ?, ?, ?, ?)
+        (id, tienda_abierta, turno, envio_activo, retiro_activo, mensaje_cierre, ids_pausados_web)
+       VALUES (1, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
         tienda_abierta = VALUES(tienda_abierta),
+        turno = VALUES(turno),
         envio_activo = VALUES(envio_activo),
         retiro_activo = VALUES(retiro_activo),
         mensaje_cierre = VALUES(mensaje_cierre),
         ids_pausados_web = VALUES(ids_pausados_web)`,
       [
         tiendaAbierta ? 1 : 0,
+        turnoLimpio,
         envioActivo ? 1 : 0,
         retiroActivo ? 1 : 0,
         String(mensajeCierre).trim(),
@@ -137,6 +150,7 @@ router.put("/configuracion-web", async (req, res) => {
     res.json({
       ok: true,
       tiendaAbierta: Boolean(tiendaAbierta),
+      turno: turnoLimpio,
       envioActivo: Boolean(envioActivo),
       retiroActivo: Boolean(retiroActivo),
       mensajeCierre: String(mensajeCierre).trim(),
